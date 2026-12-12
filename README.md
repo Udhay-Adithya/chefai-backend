@@ -10,7 +10,8 @@ how similar the recipe reads to the query.
 - FastAPI
 - Pydantic v2
 - Qdrant
-- FastEmbed dense, sparse, and cross-encoder models
+- FastEmbed dense (`nomic-ai/nomic-embed-text-v1.5`) and sparse (`Qdrant/minicoil-v1` + `Qdrant/bm25`) models
+- Fine-tuned ModernBERT/Ettin ONNX cross-encoder reranker ([`Udhay-Adithya/chefai-pantry-reranker-150m`](https://huggingface.co/Udhay-Adithya/chefai-pantry-reranker-150m))
 - uv for dependency management
 
 ## Project Layout
@@ -23,7 +24,7 @@ src/chefai/
   eval/            offline retrieval eval harness and query sets
   repositories/    Qdrant collection and search access
   services/        embeddings, constraints, reranking, search orchestration
-scripts/           command wrappers
+scripts/           command wrappers and Modal training / vocab-mining pipelines
 tests/             focused unit tests
 ```
 
@@ -90,13 +91,13 @@ Example request:
 
 1. Validate the request and normalise the pantry onto the canonical ingredient vocabulary.
 2. Retrieve candidates from Qdrant by RRF fusion over three branches: canonical ingredient names
-   (BM25), full recipe text (BM25), and dense semantics. Hard constraints are applied on each
+   (`Qdrant/bm25`), full recipe text (`Qdrant/minicoil-v1`), and dense semantics (`nomic-ai/nomic-embed-text-v1.5`). Hard constraints are applied on each
    branch, so the candidate budget is spent only on recipes that can be returned.
 3. Re-check diet and allergen constraints on the retrieved payloads.
-4. Score each candidate deterministically: recipe coverage, missing-ingredient penalty, pantry
+4. Score each candidate deterministically: recipe coverage, substitution availability, missing-ingredient penalty, pantry
    usage, diet, equipment, budget and cooking time.
-5. Optionally rerank with a cross-encoder (off by default).
-6. Rank by the domain score, with normalised retrieval scores as tie-breakers.
+5. Rerank the top candidates (`rerank_top_k=20`) with the fine-tuned ONNX ModernBERT/Ettin cross-encoder ([`Udhay-Adithya/chefai-pantry-reranker-150m`](https://huggingface.co/Udhay-Adithya/chefai-pantry-reranker-150m)).
+6. Rank by the domain score, with normalised retrieval and rerank scores blended in.
 
 ### Ranking
 
@@ -106,8 +107,10 @@ is a secondary signal only: on its own it rewards long ingredient lists, because
 recipe containing the three ingredients the user listed scores perfectly while being unmakeable.
 
 Pantry staples (salt, water, oil, flour and similar) are assumed available, so their absence from
-the request never makes a recipe look unmakeable. Set `assume_staples: false` to disable this, or
-`require_makeable: true` to return only recipes with nothing missing.
+the request never makes a recipe look unmakeable. Common culinary substitutes available in the pantry
+(for example, `yogurt` for `sour cream`) are surfaced in `substitutions` and receive a small ranking
+boost without altering `missing_ingredients`. Set `assume_staples: false` to disable staple
+assumptions, or `require_makeable: true` to return only recipes with nothing missing.
 
 ### Diet and allergen safety
 
@@ -164,7 +167,7 @@ uv run chefai-eval --limit 10
 Reports `makeable@k`, mean missing ingredients, recipe and pantry coverage, vocabulary gap rate and
 latency over a fixed pantry query set. The headline metrics need no relevance labels, because
 whether a returned recipe can be cooked is decidable from the result itself. Add `relevant_ids` to a
-query in `src/chefai/eval/queries/` to also get `recall@k` and MRR.
+query in `src/chefai/eval/queries/` to also get `recall@k`, MRR, and `NDCG@k`.
 
 Run it before and after any change to ranking weights, the vocabulary or the embedding model —
 `unverified@k` in particular shows how much of the corpus the vocabulary fails to cover.
@@ -177,15 +180,42 @@ Important settings:
 
 - `CHEFAI_QDRANT_URL`
 - `CHEFAI_QDRANT_COLLECTION`
-- `CHEFAI_DENSE_MODEL`
-- `CHEFAI_SPARSE_MODEL`
-- `CHEFAI_RERANK_ENABLED` (off by default)
-- `CHEFAI_RERANK_MODEL`
+- `CHEFAI_DENSE_MODEL` (`nomic-ai/nomic-embed-text-v1.5`)
+- `CHEFAI_DENSE_VECTOR_SIZE` (`768` — recreate or switch `CHEFAI_QDRANT_COLLECTION` if upgrading from a `384`-dim index)
+- `CHEFAI_SPARSE_MODEL` (`Qdrant/minicoil-v1`)
+- `CHEFAI_INGREDIENTS_SPARSE_MODEL` (`Qdrant/bm25`)
+- `CHEFAI_RERANK_ENABLED` (`true` by default)
+- `CHEFAI_RERANK_TOP_K` (`20`)
+- `CHEFAI_RERANK_MODEL` (`Udhay-Adithya/chefai-pantry-reranker-150m`)
 - `CHEFAI_HYBRID_WEIGHT` and `CHEFAI_RERANK_WEIGHT`
 - `CHEFAI_HYBRID_CANDIDATE_LIMIT`
 
 Set `CHEFAI_QDRANT_URL=:memory:` to run against an in-process Qdrant, which is how the integration
 tests exercise ingest and search without a server.
+
+## Model Training & Benchmarks (Modal + Hugging Face)
+
+The pantry-feasibility reranker ([`Udhay-Adithya/chefai-pantry-reranker-150m`](https://huggingface.co/Udhay-Adithya/chefai-pantry-reranker-150m), fine-tuned from `cross-encoder/ettin-reranker-150m-v1` on 260k pairs from `corbt/all-recipes`) can be reproduced on Modal:
+
+```bash
+modal run scripts/modal_train_reranker.py --mode full
+```
+
+| Validation Metric (n=6,000) | Base `ettin-reranker-150m-v1` | Fine-tuned `chefai-pantry-reranker-150m` |
+|---|---:|---:|
+| MSE ↓ | 0.63300 | **0.00027** |
+| Spearman ↑ | 0.82196 | **0.92382** |
+| NDCG@10 ↑ | 0.98314 | **0.99993** |
+| Top-1 Makeable ↑ | 0.92244 | **0.99917** |
+
+End-to-end Qdrant benchmark on 3,000 held-out recipes (70 queries):
+
+| Pipeline | makeable@10 ↑ | mean missing@10 ↓ | recipe coverage@10 ↑ | recall@10 ↑ | NDCG@10 ↑ |
+|---|---:|---:|---:|---:|---:|
+| Legacy (`bge-small-en-v1.5` + `bm25`) | 0.1116 | 1.8970 | 0.6032 | 0.6676 | 0.7347 |
+| Upgraded (`nomic-embed-text-v1.5` + `minicoil-v1` + `bm25`) | 0.1234 | 1.8350 | 0.6100 | 0.6812 | 0.7487 |
+| Upgraded + `ms-marco-MiniLM-L-6-v2` | 0.1234 | 1.9656 | 0.6078 | 0.6812 | 0.7457 |
+| **Upgraded + `chefai-pantry-reranker-150m` (ONNX)** | **0.1234** | **1.8020** | **0.6108** | **0.6812** | **0.7524** |
 
 ## Tests
 

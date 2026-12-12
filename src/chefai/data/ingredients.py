@@ -9,18 +9,25 @@ so all comparison happens on canonical names produced here.
 import re
 from dataclasses import dataclass, field
 
-from chefai.data.vocabulary import PANTRY_STAPLES, SYNONYMS, VOCABULARY
+from chefai.data.vocabulary import PANTRY_STAPLES, SUBSTITUTIONS, SYNONYMS, VOCABULARY
 
 UNITS = frozenset(
     {
-        "bag", "block", "bottle", "box", "bunch", "c", "can", "carton", "container",
-        "cube", "cup", "dash", "drop", "envelope", "g", "gal", "gallon", "gram", "head",
-        "inch", "jar", "kg", "l", "lb", "liter", "litre", "loaf", "ml", "ounce", "oz",
-        "package", "packet", "pinch", "pint", "pkg", "pound", "pt", "quart", "qt",
-        "scoop", "sheet", "slice", "sprig", "stalk", "stick", "strip", "tablespoon",
-        "tablespoons", "tbsp", "teaspoon", "teaspoons", "tsp", "wedge",
+        "bag", "bags", "block", "blocks", "bottle", "bottles", "box", "boxes",
+        "bunch", "bunches", "c", "can", "cans", "carton", "cartons", "container",
+        "containers", "cube", "cubes", "cup", "cups", "dash", "dashes", "drop",
+        "drops", "envelope", "envelopes", "g", "gal", "gallon", "gallons", "gram",
+        "grams", "head", "heads", "inch", "inches", "jar", "jars", "kg", "l", "lb",
+        "lbs", "liter", "liters", "litre", "litres", "loaf", "loaves", "ml", "ounce",
+        "ounces", "oz", "package", "packages", "packet", "packets", "pinch", "pinches",
+        "pint", "pints", "pkg", "pound", "pounds", "pt", "qt", "quart", "quarts",
+        "scoop", "scoops", "sheet", "sheets", "slice", "slices", "sprig", "sprigs",
+        "stalk", "stalks", "stick", "sticks", "strip", "strips", "tablespoon",
+        "tablespoons", "tbsp", "teaspoon", "teaspoons", "tsp", "wedge", "wedges",
     }
 )
+
+_NOISE_INPUTS = frozenset({"none", "na", "n a", "optional"})
 
 _PARENTHETICAL = re.compile(r"\([^)]*\)")
 _FRACTIONS = re.compile(r"[¼-¾⅐-⅞]")
@@ -49,7 +56,7 @@ class CanonicalIngredients:
 def canonicalize(raw: str) -> str | None:
     """Map one ingredient string onto the vocabulary, or None if unrecognised."""
     text = _clean(raw)
-    if not text:
+    if not text or text in _NOISE_INPUTS:
         return None
 
     tokens = text.split()
@@ -87,10 +94,12 @@ def canonicalize_all(raw_ingredients: list[str]) -> CanonicalIngredients:
     for raw in raw_ingredients:
         if not raw or not raw.strip():
             continue
+        cleaned = _clean(raw)
+        if not cleaned or cleaned in _NOISE_INPUTS:
+            continue
         name = canonicalize(raw)
         if name is None:
-            cleaned = _clean(raw)
-            if cleaned and cleaned not in unknown:
+            if cleaned not in unknown:
                 unknown.append(cleaned)
             continue
         if name not in seen:
@@ -98,6 +107,17 @@ def canonicalize_all(raw_ingredients: list[str]) -> CanonicalIngredients:
             canonical.append(name)
 
     return CanonicalIngredients(canonical=canonical, unknown=unknown)
+
+
+def find_substitutions(missing: list[str], pantry: set[str]) -> list[dict[str, str]]:
+    """Return available culinary substitutes from the pantry for missing ingredients."""
+    matches: list[dict[str, str]] = []
+    for item in missing:
+        for candidate in SUBSTITUTIONS.get(item, ()):
+            if candidate in pantry:
+                matches.append({"missing": item, "substitute": candidate})
+                break
+    return matches
 
 
 def is_staple(name: str) -> bool:
@@ -123,22 +143,27 @@ def _clean(raw: str) -> str:
 
 def _variants(tokens: list[str]) -> list[str]:
     joined = " ".join(tokens)
-    singular_tokens = [*tokens[:-1], _singularize(tokens[-1])]
-    singular = " ".join(singular_tokens)
-    return [joined] if singular == joined else [joined, singular]
+    variants = [joined]
+    for singular_last in _singular_forms(tokens[-1]):
+        candidate = " ".join([*tokens[:-1], singular_last])
+        if candidate not in variants:
+            variants.append(candidate)
+    return variants
 
 
-def _singularize(word: str) -> str:
+def _singular_forms(word: str) -> list[str]:
     if len(word) <= 3 or not word.endswith("s"):
-        return word
+        return [word]
     if word.endswith("ies"):
-        return word[:-3] + "y"
+        return [word[:-3] + "y"]
     if word.endswith("oes"):
-        return word[:-2]
+        return [word[:-2], word[:-1]]
     if word.endswith("ves"):
-        return word[:-3] + "f"
+        # Words like "cloves", "chives", "olives" strip "-s", whereas "leaves",
+        # "halves", "loaves" map "-ves" -> "-f". Emit both so vocabulary lookup decides.
+        return [word[:-1], word[:-3] + "f"]
     if word.endswith(("ses", "shes", "ches", "xes", "zes")):
-        return word[:-2]
+        return [word[:-2], word[:-1]]
     if word.endswith(("ss", "us", "is")):
-        return word
-    return word[:-1]
+        return [word]
+    return [word[:-1]]

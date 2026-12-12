@@ -30,6 +30,7 @@ class SearchCandidate:
     matched_ingredients: list[str] = field(default_factory=list)
     missing_ingredients: list[str] = field(default_factory=list)
     unverifiable_ingredients: list[str] = field(default_factory=list)
+    substitutions: list[dict[str, str]] = field(default_factory=list)
 
     # Fraction of the recipe's required ingredients the pantry supplies. This is
     # the signal that decides whether a recipe can actually be cooked.

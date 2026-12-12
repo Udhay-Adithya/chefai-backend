@@ -134,3 +134,23 @@ def test_ingredient_matching_survives_spelling_variation() -> None:
 
     assert candidate.matched_ingredients == ["green onion", "tomato"]
     assert candidate.makeable is True
+
+
+def test_substitutions_boost_near_makeable_recipes() -> None:
+    service = ConstraintService()
+    pantry = ["pasta", "tomato", "yogurt"]
+
+    with_sub = service.score_candidate(
+        _candidate(["pasta", "tomato", "sour cream"]),
+        pantry,
+        SearchConstraints(),
+    )
+    without_sub = service.score_candidate(
+        _candidate(["pasta", "tomato", "saffron"]),
+        pantry,
+        SearchConstraints(),
+    )
+
+    assert with_sub.substitutions == [{"missing": "sour cream", "substitute": "yogurt"}]
+    assert without_sub.substitutions == []
+    assert with_sub.domain_score > without_sub.domain_score

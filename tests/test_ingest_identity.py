@@ -61,3 +61,21 @@ def test_edits_without_a_stable_id_are_indexed_as_new_recipes() -> None:
     edited = _recipe("Tomato Rice", ["tomatoes", "rice", "basil"])
 
     assert recipe_point_id(original) != recipe_point_id(edited)
+
+
+def test_infer_cook_time_ignores_passive_chill_and_handles_ranges() -> None:
+    recipe = _recipe(
+        "Marinated Chicken",
+        ["chicken"],
+        directions="['Marinate for 8 hours in fridge. Sear 5-10 minutes, then bake 20 minutes.']",
+    )
+    assert recipe.cook_time_minutes == 30
+
+
+def test_infer_equipment_uses_word_boundaries() -> None:
+    recipe = _recipe(
+        "No-Cook Salad",
+        ["tomato", "lettuce"],
+        directions="['Toss pancake strips and stir in bowl.']",
+    )
+    assert "stove" not in recipe.equipment

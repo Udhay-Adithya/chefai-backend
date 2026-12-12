@@ -32,3 +32,7 @@ class RecipeRecommendation(BaseModel):
         default_factory=list,
         description="Recipe ingredients outside the known vocabulary; availability unknown.",
     )
+    substitutions: list[dict[str, str]] = Field(
+        default_factory=list,
+        description="Suggested pantry substitutes for missing recipe ingredients.",
+    )

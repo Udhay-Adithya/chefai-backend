@@ -18,7 +18,9 @@ _MEAT_AND_FISH = v.MEAT | v.SEAFOOD | frozenset(
     }
 )
 
-_ANIMAL_PRODUCTS = _MEAT_AND_FISH | v.DAIRY | v.EGGS | frozenset({"honey"})
+_ANIMAL_PRODUCTS = _MEAT_AND_FISH | v.DAIRY | v.EGGS | frozenset(
+    {"baking mix", "butterscotch chip", "caramel", "cookie", "honey"}
+)
 
 _JAIN_EXCLUDED = _ANIMAL_PRODUCTS | frozenset(
     {
@@ -30,28 +32,30 @@ _JAIN_EXCLUDED = _ANIMAL_PRODUCTS | frozenset(
 
 _HARAM = v.ALCOHOL | frozenset(
     {
-        "bacon", "bologna", "chorizo", "gelatin", "ham", "hot dog", "lard", "pastrami",
-        "pepperoni", "pork", "pork chop", "prosciutto", "salami", "sausage",
-        "ground pork", "vanilla extract", "almond extract",
+        "bacon", "bologna", "chorizo", "gelatin", "ground meat", "ham", "hot dog", "lard",
+        "meat", "pastrami", "pepperoni", "pork", "pork chop", "prosciutto", "salami",
+        "sausage", "ground pork", "vanilla extract", "almond extract",
     }
 )
 
 _GLUTEN = frozenset(
     {
-        "all-purpose flour", "barley", "beer", "bran", "bread", "breadcrumb", "bulgur",
-        "cake mix", "cereal", "couscous", "cracker", "croissant", "crouton",
-        "english muffin", "flour", "granola", "lasagna noodle", "macaroni", "muffin",
-        "noodle", "oat", "pasta", "phyllo dough", "pie crust", "pita bread",
-        "pizza dough", "puff pastry", "roll", "rye flour", "seitan", "self-rising flour",
-        "semolina", "soy sauce", "spaghetti", "teriyaki sauce", "tortilla",
-        "wheat germ", "whole wheat flour", "wonton wrapper",
+        "all-purpose flour", "baking mix", "barley", "beer", "biscuit", "bran", "bread",
+        "breadcrumb", "bulgur", "cake mix", "cereal", "cookie", "cornflake", "couscous",
+        "cracker", "croissant", "crouton", "english muffin", "flour", "granola",
+        "lasagna noodle", "macaroni", "muffin", "noodle", "oat", "pasta", "phyllo dough",
+        "pie crust", "pita bread", "pizza dough", "pretzel", "puff pastry", "roll",
+        "rye flour", "seitan", "self-rising flour", "semolina", "soy sauce", "spaghetti",
+        "stuffing mix", "teriyaki sauce", "tortilla", "wheat germ", "whole wheat flour",
+        "wonton wrapper",
     }
 )
 
 _SUGARS = frozenset(
     {
-        "agave", "brown sugar", "chocolate", "chocolate chip", "condensed milk",
-        "corn syrup", "honey", "maple syrup", "marshmallow", "molasses",
+        "agave", "brown sugar", "butterscotch chip", "caramel", "chocolate",
+        "chocolate chip", "condensed milk", "cookie", "corn syrup", "fruit cocktail",
+        "honey", "maple syrup", "marshmallow", "molasses", "pie filling",
         "powdered sugar", "pudding mix", "sugar", "white chocolate",
     }
 )
@@ -62,9 +66,9 @@ _HIGH_CARB = (
     | v.GRAINS
     | frozenset(
         {
-            "black bean", "cannellini bean", "chickpea", "corn", "kidney bean", "lentil",
-            "lima bean", "navy bean", "pinto bean", "potato", "refried bean", "split pea",
-            "sweet potato",
+            "applesauce", "black bean", "cannellini bean", "chickpea", "corn",
+            "kidney bean", "lentil", "lima bean", "navy bean", "pinto bean", "potato",
+            "refried bean", "split pea", "sweet potato",
         }
     )
 )
@@ -80,7 +84,7 @@ DIET_VIOLATIONS: dict[str, frozenset[str]] = {
 }
 
 ALLERGEN_SOURCES: dict[str, frozenset[str]] = {
-    "egg": v.EGGS,
+    "egg": v.EGGS | frozenset({"baking mix", "cookie", "salad dressing"}),
     "fish": frozenset(
         {
             "anchovy", "cod", "fish", "fish sauce", "haddock", "halibut", "salmon",
@@ -88,7 +92,9 @@ ALLERGEN_SOURCES: dict[str, frozenset[str]] = {
             "worcestershire sauce",
         }
     ),
-    "milk": v.DAIRY,
+    "milk": v.DAIRY | frozenset(
+        {"baking mix", "butterscotch chip", "caramel", "chocolate", "cookie", "pudding mix"}
+    ),
     "peanut": frozenset({"peanut", "peanut butter", "peanut oil"}),
     "sesame": frozenset({"sesame oil", "sesame seed", "tahini"}),
     "shellfish": frozenset(
@@ -104,7 +110,7 @@ ALLERGEN_SOURCES: dict[str, frozenset[str]] = {
             "pecan", "pine nut", "pistachio", "walnut",
         }
     ),
-    "wheat": _GLUTEN - frozenset({"beer", "oat", "rye flour", "barley", "bran"}),
+    "wheat": _GLUTEN - frozenset({"beer", "oat", "rye flour", "barley", "bran", "tapioca"}),
 }
 
 EXPENSIVE = frozenset(
@@ -112,6 +118,16 @@ EXPENSIVE = frozenset(
         "almond", "beef", "brie", "cashew", "crab", "duck", "gruyere", "lamb", "lobster",
         "macadamia", "mascarpone", "pine nut", "pistachio", "saffron", "salmon",
         "scallop", "shrimp", "steak", "tuna", "veal", "venison", "walnut",
+    }
+)
+
+MODERATE_COST = frozenset(
+    {
+        "avocado", "bacon", "blue cheese", "chicken", "chicken breast", "chicken thigh",
+        "chorizo", "cod", "feta cheese", "goat cheese", "gouda", "ground beef",
+        "ground turkey", "halibut", "ham", "heavy cream", "mozzarella cheese",
+        "parmesan cheese", "pecan", "pesto", "pork", "pork chop", "prosciutto",
+        "ricotta cheese", "sausage", "tilapia", "trout", "turkey",
     }
 )
 
@@ -164,9 +180,12 @@ def analyse(canonical_ingredients: list[str], fully_recognised: bool) -> Dietary
 
 
 def infer_cost_level(canonical_ingredients: list[str]) -> str:
-    expensive_count = len(set(canonical_ingredients) & EXPENSIVE)
-    if expensive_count >= 2:
+    unique = set(canonical_ingredients)
+    expensive_count = len(unique & EXPENSIVE)
+    moderate_count = len(unique & MODERATE_COST)
+    weighted = expensive_count * 2 + moderate_count
+    if expensive_count >= 2 or weighted >= 4:
         return "high"
-    if expensive_count == 1:
+    if expensive_count == 1 or moderate_count >= 2:
         return "medium"
     return "low"

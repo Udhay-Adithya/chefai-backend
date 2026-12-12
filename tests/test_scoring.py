@@ -1,4 +1,7 @@
+from chefai.core.config import Settings
+from chefai.services.rerank_service import RerankService
 from chefai.services.search_service import _normalise
+from chefai.services.types import SearchCandidate
 
 
 def test_rescales_scores_into_the_unit_range() -> None:
@@ -20,3 +23,21 @@ def test_missing_scores_are_neutral() -> None:
 
 def test_flat_signal_does_not_divide_by_zero() -> None:
     assert _normalise([0.5, 0.5, 0.5]) == [1.0, 1.0, 1.0]
+
+
+def test_rerank_service_formats_required_ingredients_and_degrades_gracefully() -> None:
+    service = RerankService(Settings(rerank_enabled=True, rerank_model="/nonexistent/model"))
+    candidate = SearchCandidate(
+        id="1",
+        payload={
+            "title": "Tomato Rice",
+            "canonical_ingredients": ["tomato", "rice", "salt", "water"],
+            "cook_time_minutes": 20,
+        },
+    )
+    formatted = service._candidate_text(candidate)
+    assert "Title: Tomato Rice | Cook time: 20m" in formatted
+    assert "Required: tomato, rice" in formatted
+
+    out = service.rerank("Pantry: tomato, rice", [candidate])
+    assert out[0].rerank_score is None

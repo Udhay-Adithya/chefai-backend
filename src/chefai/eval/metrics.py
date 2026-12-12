@@ -6,6 +6,7 @@ query set without hand-labelling anything. Relevance labels are supported for
 the queries where someone has taken the time to write them.
 """
 
+import math
 from dataclasses import dataclass, field
 from statistics import mean
 
@@ -34,6 +35,7 @@ class Report:
     mrr: float | None
     p50_latency_ms: float
     p95_latency_ms: float
+    ndcg_at_k: float | None = None
 
     def render(self, k: int) -> str:
         lines = [
@@ -52,6 +54,8 @@ class Report:
                 f"recall@{k:<16} {self.recall_at_k:.3f}",
                 f"mrr                     {self.mrr:.3f}",
             ]
+            if self.ndcg_at_k is not None:
+                lines.append(f"ndcg@{k:<18} {self.ndcg_at_k:.3f}")
         lines += [
             "",
             f"latency p50             {self.p50_latency_ms:.0f} ms",
@@ -67,6 +71,7 @@ def evaluate(query_results: list[QueryResult], k: int) -> Report:
     labelled = [result for result in scored if result.relevant_ids]
     recall = mean(_recall(result) for result in labelled) if labelled else None
     mrr = mean(_reciprocal_rank(result) for result in labelled) if labelled else None
+    ndcg = mean(_ndcg(result, k) for result in labelled) if labelled else None
 
     latencies = sorted(result.latency_ms for result in scored) or [0.0]
 
@@ -82,6 +87,7 @@ def evaluate(query_results: list[QueryResult], k: int) -> Report:
         mrr=mrr,
         p50_latency_ms=_percentile(latencies, 0.50),
         p95_latency_ms=_percentile(latencies, 0.95),
+        ndcg_at_k=ndcg,
     )
 
 
@@ -105,6 +111,17 @@ def _reciprocal_rank(result: QueryResult) -> float:
         if item.id in result.relevant_ids:
             return 1 / rank
     return 0.0
+
+
+def _ndcg(result: QueryResult, k: int) -> float:
+    dcg = sum(
+        1.0 / math.log2(rank + 1)
+        for rank, item in enumerate(result.results[:k], start=1)
+        if item.id in result.relevant_ids
+    )
+    ideal_hits = min(len(result.relevant_ids), k)
+    idcg = sum(1.0 / math.log2(rank + 1) for rank in range(1, ideal_hits + 1))
+    return dcg / idcg if idcg > 0 else 0.0
 
 
 def _ratio(items: list, predicate) -> float:

@@ -13,23 +13,23 @@ class Settings(BaseSettings):
     qdrant_api_key: str | None = None
     qdrant_collection: str = "recipes"
 
-    dense_model: str = "BAAI/bge-small-en-v1.5"
-    sparse_model: str = "Qdrant/bm25"
-    rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
-    dense_vector_size: int = 384
+    dense_model: str = "nomic-ai/nomic-embed-text-v1.5"
+    sparse_model: str = "Qdrant/minicoil-v1"
+    ingredients_sparse_model: str = "Qdrant/bm25"
+    rerank_model: str = "Udhay-Adithya/chefai-pantry-reranker-150m"
+    dense_vector_size: int = 768
 
     hybrid_candidate_limit: int = 60
     default_limit: int = 10
     max_limit: int = 50
 
-    # The cross-encoder scores passage relevance to a question, which is not the
-    # same thing as ingredient feasibility, and it costs real latency. Off by
-    # default; enable it only with eval numbers showing it helps.
-    rerank_enabled: bool = False
+    # Domain-trained ModernBERT/Ettin cross-encoder scored on pantry feasibility.
+    rerank_enabled: bool = True
+    rerank_top_k: int = 20
 
-    # Retrieval scores are tie-breakers over the deterministic domain score.
+    # Retrieval and rerank scores complement the deterministic domain score.
     hybrid_weight: float = 0.15
-    rerank_weight: float = 0.10
+    rerank_weight: float = 0.20
 
 
 @lru_cache

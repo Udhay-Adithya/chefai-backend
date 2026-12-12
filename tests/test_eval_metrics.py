@@ -69,6 +69,7 @@ def test_relevance_metrics_use_labels_when_present() -> None:
 
     assert report.recall_at_k == 0.5
     assert report.mrr == 0.5
+    assert report.ndcg_at_k is not None and 0.3 < report.ndcg_at_k < 0.5
 
 
 def test_empty_results_are_counted() -> None:

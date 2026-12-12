@@ -8,7 +8,7 @@ Qdrant, and uv-based project structure.
 Fork and clone the repository:
 
 ```bash
-git clone https://github.com/your-username/chefai-backend.git
+git clone https://github.com/Udhay-Adithya/chefai-backend.git
 cd chefai-backend
 ```
 
@@ -54,10 +54,22 @@ http://localhost:8000/docs
 
 ## Checks
 
-Run tests:
+Run tests (unit tests only, skipping model downloads):
+
+```bash
+uv run --extra dev pytest -m "not integration"
+```
+
+Run full test suite (downloads embedding and reranker models on first run):
 
 ```bash
 uv run --extra dev pytest
+```
+
+Run offline retrieval evaluation:
+
+```bash
+uv run chefai-eval --limit 10
 ```
 
 Run linting:

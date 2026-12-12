@@ -13,5 +13,20 @@
   {"id": "gluten-free-dinner", "ingredients": ["rice", "chicken", "broccoli"], "constraints": {"gluten_free": true}},
   {"id": "nut-allergy", "ingredients": ["chicken", "rice", "carrot"], "constraints": {"allergies": ["peanut", "tree_nut"]}},
   {"id": "quick-weeknight", "ingredients": ["pasta", "tomato sauce", "cheese"], "constraints": {"max_cooking_time_minutes": 30}},
-  {"id": "dessert", "ingredients": ["chocolate", "butter", "sugar", "egg", "all-purpose flour"]}
+  {"id": "dessert", "ingredients": ["chocolate", "butter", "sugar", "egg", "all-purpose flour"]},
+  {"id": "keto-eggs", "ingredients": ["egg", "bacon", "spinach", "cheese", "butter"], "constraints": {"keto": true}},
+  {"id": "halal-chicken", "ingredients": ["chicken", "rice", "yogurt", "garlic", "cumin", "tomato"], "constraints": {"halal": true}},
+  {"id": "jain-lunch", "ingredients": ["rice", "tomato", "bell pepper", "cumin", "cilantro"], "constraints": {"jain": true}},
+  {"id": "tuna-melt", "ingredients": ["tuna", "mayonnaise", "bread", "cheddar cheese", "celery"]},
+  {"id": "taco-night", "ingredients": ["ground beef", "tortilla", "onion", "tomato", "cheddar cheese", "taco seasoning"]},
+  {"id": "garlic-shrimp", "ingredients": ["shrimp", "garlic", "butter", "lemon juice", "parsley"]},
+  {"id": "veggie-omelet", "ingredients": ["egg", "mushroom", "bell pepper", "onion", "cheese", "milk"]},
+  {"id": "banana-oat", "ingredients": ["banana", "oat", "milk", "cinnamon", "honey"]},
+  {"id": "pork-chops", "ingredients": ["pork chop", "apple", "onion", "butter", "thyme"]},
+  {"id": "salmon-dinner", "ingredients": ["salmon", "asparagus", "lemon", "garlic", "olive oil"], "constraints": {"gluten_free": true, "max_cooking_time_minutes": 35}},
+  {"id": "dairy-free-curry", "ingredients": ["chickpea", "tomato", "onion", "garlic", "ginger", "curry powder", "rice"], "constraints": {"allergies": ["milk", "peanut"]}},
+  {"id": "mac-cheese", "ingredients": ["macaroni", "milk", "butter", "cheddar cheese", "all-purpose flour"]},
+  {"id": "chocolate-cookies", "ingredients": ["all-purpose flour", "butter", "brown sugar", "sugar", "egg", "chocolate chip", "vanilla extract"]},
+  {"id": "no-oven-stove", "ingredients": ["egg", "cheese", "bread", "butter"], "constraints": {"equipment": ["stove"], "strict_equipment": true}},
+  {"id": "low-budget", "ingredients": ["rice", "black bean", "onion", "garlic", "tomato"], "constraints": {"budget": "low", "strict_budget": true}}
 ]

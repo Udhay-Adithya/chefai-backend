@@ -30,8 +30,9 @@ class SearchService:
         limit = min(request.limit, self._settings.max_limit)
         candidate_limit = max(self._settings.hybrid_candidate_limit, limit * 5)
         pantry = canonicalize_all(request.ingredients)
-        ingredient_text = " ".join(pantry.canonical or request.ingredients)
-        query_text = self._query_text(request.ingredients)
+        pantry_list = pantry.canonical or request.ingredients
+        ingredient_text = " ".join(pantry_list)
+        query_text = self._query_text(pantry_list, request.constraints.max_cooking_time_minutes)
         query_vectors = self._embedding_service.embed_query(query_text, ingredient_text)
 
         candidates = self._repository.hybrid_search(
@@ -56,7 +57,13 @@ class SearchService:
         if request.constraints.require_makeable:
             candidates = [candidate for candidate in candidates if candidate.makeable]
 
-        candidates = self._rerank_service.rerank(query_text, candidates)
+        # Only rerank the highest-feasibility shortlist to keep CPU cross-encoder
+        # latency bounded while still breaking ties among top contenders.
+        candidates.sort(key=lambda item: item.domain_score, reverse=True)
+        rerank_n = min(len(candidates), max(limit, self._settings.rerank_top_k))
+        if rerank_n > 0:
+            shortlist = self._rerank_service.rerank(query_text, candidates[:rerank_n])
+            candidates = shortlist + candidates[rerank_n:]
         self._apply_final_scores(candidates)
         ranked = sorted(candidates, key=lambda item: item.final_score, reverse=True)[:limit]
 
@@ -67,8 +74,15 @@ class SearchService:
             results=[self._to_recommendation(candidate) for candidate in ranked],
         )
 
-    def _query_text(self, ingredients: list[str]) -> str:
-        return "Ingredients: " + ", ".join(ingredients)
+    def _query_text(
+        self,
+        ingredients: list[str],
+        max_cook_time: int | None = None,
+    ) -> str:
+        base = "Pantry: " + ", ".join(ingredients)
+        if max_cook_time:
+            return f"{base} | Max time: {max_cook_time}m"
+        return base
 
     def _apply_final_scores(self, candidates: list[SearchCandidate]) -> None:
         """Combine the domain score with normalised retrieval scores.
@@ -112,6 +126,7 @@ class SearchService:
             matched_ingredients=candidate.matched_ingredients,
             missing_ingredients=candidate.missing_ingredients,
             unverifiable_ingredients=candidate.unverifiable_ingredients,
+            substitutions=candidate.substitutions,
         )
 
 

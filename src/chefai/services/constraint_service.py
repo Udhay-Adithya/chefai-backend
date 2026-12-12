@@ -1,5 +1,5 @@
 from chefai.api.schemas.search import BudgetLevel, SearchConstraints
-from chefai.data.ingredients import canonicalize_all, drop_staples
+from chefai.data.ingredients import canonicalize_all, drop_staples, find_substitutions
 from chefai.services.types import SearchCandidate
 
 DIET_TAG_FIELDS = {
@@ -27,6 +27,8 @@ MISSING_PENALTY = 0.05
 MISSING_PENALTY_CAP = 10
 UNVERIFIABLE_PENALTY = 0.02
 UNVERIFIABLE_PENALTY_CAP = 5
+SUBSTITUTION_BONUS = 0.04
+SUBSTITUTION_BONUS_CAP = 3
 
 
 class ConstraintService:
@@ -74,6 +76,7 @@ class ConstraintService:
         required_set = set(required)
         matched = sorted(required_set.intersection(pantry))
         missing = sorted(required_set.difference(pantry))
+        substitutions = find_substitutions(missing, pantry)
 
         # Coverage of the recipe, not of the pantry: a thirty-ingredient recipe
         # that happens to contain the user's three ingredients is not makeable.
@@ -83,6 +86,7 @@ class ConstraintService:
 
         score = recipe_coverage * COVERAGE_WEIGHT
         score += pantry_coverage * PANTRY_USE_WEIGHT
+        score += min(len(substitutions), SUBSTITUTION_BONUS_CAP) * SUBSTITUTION_BONUS
         score -= min(len(missing), MISSING_PENALTY_CAP) * MISSING_PENALTY
         score -= min(len(unverifiable), UNVERIFIABLE_PENALTY_CAP) * UNVERIFIABLE_PENALTY
         score += self._diet_score(candidate.payload, constraints)
@@ -93,6 +97,7 @@ class ConstraintService:
         candidate.matched_ingredients = matched
         candidate.missing_ingredients = missing[:20]
         candidate.unverifiable_ingredients = unverifiable[:20]
+        candidate.substitutions = substitutions
         candidate.recipe_coverage = recipe_coverage
         candidate.pantry_coverage = pantry_coverage
         candidate.makeable = not missing and not unverifiable

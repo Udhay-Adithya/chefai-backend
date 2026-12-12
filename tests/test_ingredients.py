@@ -1,4 +1,10 @@
-from chefai.data.ingredients import canonicalize, canonicalize_all, drop_staples, is_staple
+from chefai.data.ingredients import (
+    canonicalize,
+    canonicalize_all,
+    drop_staples,
+    find_substitutions,
+    is_staple,
+)
 
 
 def test_strips_quantities_units_and_preparation() -> None:
@@ -18,6 +24,14 @@ def test_singularizes_irregular_plurals() -> None:
     assert canonicalize("potatoes") == "potato"
     assert canonicalize("bay leaves") == "bay leaf"
     assert canonicalize("brussels sprouts") == "brussels sprout"
+    assert canonicalize("ground cloves") == "clove"
+    assert canonicalize("chopped chives") == "chive"
+    assert canonicalize("sliced black olives") == "olive"
+
+
+def test_find_substitutions_matches_available_pantry_items() -> None:
+    subs = find_substitutions(["sour cream", "saffron"], {"yogurt", "tomato"})
+    assert subs == [{"missing": "sour cream", "substitute": "yogurt"}]
 
 
 def test_does_not_over_singularize() -> None:

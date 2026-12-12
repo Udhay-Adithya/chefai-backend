@@ -11,11 +11,19 @@ class EmbeddingService:
     def __init__(self, settings: Settings) -> None:
         self._dense_model = TextEmbedding(model_name=settings.dense_model)
         self._sparse_model = SparseTextEmbedding(model_name=settings.sparse_model)
+        if settings.ingredients_sparse_model == settings.sparse_model:
+            self._ingredients_sparse_model = self._sparse_model
+        else:
+            self._ingredients_sparse_model = SparseTextEmbedding(
+                model_name=settings.ingredients_sparse_model
+            )
 
     def embed_query(self, query: str, ingredient_text: str) -> QueryVectors:
         dense = next(self._embed_query(self._dense_model, query))
         sparse = next(self._embed_query(self._sparse_model, query))
-        ingredients_sparse = next(self._embed_query(self._sparse_model, ingredient_text))
+        ingredients_sparse = next(
+            self._embed_query(self._ingredients_sparse_model, ingredient_text)
+        )
         return QueryVectors(
             dense=self._to_list(dense),
             sparse=self._to_sparse(sparse),
@@ -29,7 +37,9 @@ class EmbeddingService:
     ) -> list[QueryVectors]:
         dense_vectors = list(self._embed_documents(self._dense_model, documents))
         sparse_vectors = list(self._embed_documents(self._sparse_model, documents))
-        ingredient_vectors = list(self._embed_documents(self._sparse_model, ingredient_texts))
+        ingredient_vectors = list(
+            self._embed_documents(self._ingredients_sparse_model, ingredient_texts)
+        )
         return [
             QueryVectors(
                 dense=self._to_list(dense),

@@ -1,7 +1,7 @@
 import argparse
 import ast
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,14 +18,26 @@ from chefai.services.embedding_service import EmbeddingService
 
 logger = get_logger(__name__)
 
-EQUIPMENT_KEYWORDS = {
-    "blender": {"blend", "blender"},
-    "grill": {"grill"},
-    "microwave": {"microwave"},
-    "oven": {"bake", "broil", "oven", "roast"},
-    "pressure_cooker": {"pressure cooker"},
-    "stove": {"boil", "fry", "pan", "saucepan", "saute", "skillet", "stir"},
+EQUIPMENT_PATTERNS: dict[str, re.Pattern[str]] = {
+    "air_fryer": re.compile(r"\bair[\s-]?fry(?:er|ing)?\b"),
+    "blender": re.compile(r"\b(?:blend|blender|puree)\b"),
+    "food_processor": re.compile(r"\bfood processor\b"),
+    "grill": re.compile(r"\b(?:grill|grilled|grilling)\b"),
+    "instant_pot": re.compile(r"\binstant pot\b"),
+    "microwave": re.compile(r"\bmicrowave\b"),
+    "oven": re.compile(r"\b(?:bake|baking sheet|broil|dutch oven|oven|roast)\b"),
+    "pressure_cooker": re.compile(r"\bpressure cooker\b"),
+    "slow_cooker": re.compile(r"\b(?:slow cooker|crock[\s-]?pot)\b"),
+    "stand_mixer": re.compile(r"\b(?:stand mixer|electric mixer|beat with mixer)\b"),
+    "stove": re.compile(r"\b(?:boil|fry|pan|saucepan|saute|sauté|simmer|skillet|stove|stovetop)\b"),
 }
+
+_PASSIVE_TIME_CONTEXT = re.compile(
+    r"\b(?:chill|refrigerate|freeze|marinate|soak|cool|stand|overnight|rest|rise|proof)\b"
+)
+_DURATION_PATTERN = re.compile(
+    r"(?:\b\d+\s*(?:to|-)\s*)?\b(\d+)\s*(hours?|hrs?|hr|minutes?|mins?|min)\b"
+)
 
 
 def main() -> None:
@@ -267,31 +279,32 @@ def _recipe_text(title: str, ingredients: list[str], directions: list[str]) -> s
 
 
 def _infer_equipment(direction_text: str) -> list[str]:
-    equipment = [
+    return sorted(
         equipment_name
-        for equipment_name, keywords in EQUIPMENT_KEYWORDS.items()
-        if _contains_any(direction_text, keywords)
-    ]
-    return sorted(equipment)
+        for equipment_name, pattern in EQUIPMENT_PATTERNS.items()
+        if pattern.search(direction_text)
+    )
 
 
 def _infer_cook_time(direction_text: str) -> int | None:
-    minutes = [
-        int(value)
-        for value in re.findall(r"(\d+)\s*(?:minute|minutes|min)\b", direction_text)
-    ]
-    hours = [
-        int(value) * 60
-        for value in re.findall(r"(\d+)\s*(?:hour|hours|hr|hrs)\b", direction_text)
-    ]
-    values = minutes + hours
-    if not values:
+    active_minutes: list[int] = []
+    all_minutes: list[int] = []
+
+    for match in _DURATION_PATTERN.finditer(direction_text):
+        value = int(match.group(1))
+        unit = match.group(2)
+        minutes = value * 60 if unit.startswith("h") else value
+        if minutes <= 0 or minutes > 1440:
+            continue
+        all_minutes.append(minutes)
+        prefix = direction_text[max(0, match.start() - 32) : match.start()]
+        if not _PASSIVE_TIME_CONTEXT.search(prefix):
+            active_minutes.append(minutes)
+
+    selected = active_minutes or all_minutes
+    if not selected:
         return None
-    return min(max(values), 1440)
-
-
-def _contains_any(text: str, keywords: Iterable[str]) -> bool:
-    return any(keyword in text for keyword in keywords)
+    return min(sum(selected), 1440)
 
 
 if __name__ == "__main__":
